@@ -75,6 +75,28 @@ export function AdminApp() {
     refreshAll();
   }, [refreshAll]);
 
+  // Auto-poll every 3s while an active CoDi QR intent is awaiting payment
+  useEffect(() => {
+    if (!activeIntent) return;
+    if (
+      activeIntent.reconciliationStatus === "RECONCILED" ||
+      activeIntent.reconciliationStatus === "EXCEPTION" ||
+      activeIntent.status === "EXPIRED"
+    ) {
+      return;
+    }
+    let polls = 0;
+    const id = window.setInterval(() => {
+      polls += 1;
+      if (polls > 100) {
+        window.clearInterval(id);
+        return;
+      }
+      refreshAll();
+    }, 3000);
+    return () => window.clearInterval(id);
+  }, [activeIntent?.intentId, activeIntent?.reconciliationStatus, activeIntent?.status, refreshAll]);
+
   async function handleGenerateQr(order: OrderRowDto, channel: string) {
     setBusy(true);
     setError(null);
@@ -406,7 +428,28 @@ export function AdminApp() {
 
               <div className="split-grid">
                 <div>
-                  {activeIntent.qrString ? (
+                  {activeIntent.reconciliationStatus === "RECONCILED" ? (
+                    <div
+                      style={{
+                        background: "var(--success-bg)",
+                        color: "var(--success-text)",
+                        padding: 20,
+                        borderRadius: 10,
+                        textAlign: "center",
+                      }}
+                      role="status"
+                    >
+                      <strong style={{ fontSize: "1.1rem" }}>Pago CoDi confirmado y conciliado</strong>
+                      <p style={{ margin: "8px 0 0" }}>
+                        El pedido <strong>{activeIntent.orderName}</strong> quedó marcado como <strong>PAID</strong> en Shopify automáticamente.
+                      </p>
+                      {activeIntent.winningTxnId && (
+                        <p className="muted" style={{ margin: "6px 0 0" }}>
+                          Transacción Pey: <code>{activeIntent.winningTxnId}</code>
+                        </p>
+                      )}
+                    </div>
+                  ) : activeIntent.qrString ? (
                     <QrCodeCanvas value={activeIntent.qrString} />
                   ) : (
                     <p className="muted">QR no disponible.</p>

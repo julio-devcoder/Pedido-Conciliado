@@ -42,7 +42,18 @@
   - `GET /health` -> `200 {'status': 'ok', 'service': 'pey-connect'}`
   - `POST /webhooks/pey` (sin firma) -> `401` rechazado
   - `GET /api/config` -> `200 shopDomain='pey-connect-demo.myshopify.com', demoMode=False, livePeyEnabled=True, liveShopifyEnabled=True, shopifyApiVersion='2026-10'`
-  - `GET /api/orders` -> `200` (consulta en vivo a Shopify Admin GraphQL `2026-10`, `0` pedidos iniciales antes de crear pedido de prueba)
+  - `GET /api/orders` -> `200` (`count=0` inicial antes de crear pedido de prueba)
   - Rebranding público aplicado conforme a Regla 6.8: **Pedido Conciliado** (`frontend` actualizado en S3 + CloudFront).
+
+## 6. Prueba E2E Real en Vivo ($0.01 MXN CoDi + Shopify) — 15/12/2026
+- **Tienda:** `pey-connect-demo.myshopify.com` (México, MXN, método manual `CoDi`, Protected Customer Data Nivel 1 concedido).
+- **Pedido de prueba:** `#1001` (`gid://shopify/Order/19074815000736`, `$0.01 MXN`).
+- **QR CoDi generado en vivo vía `https://api.pey.mx/codi/qr`:** `codiQrId: 35ad3d16e1` (`intentId: int_c8ced5b052b744de`).
+- **Pago real ejecutado:** `$0.01 MXN` desde app bancaria mexicana (`transactionId: 01M9XTFHHS3DNJTGG9SB77MB14`, `trackingKey: 2026121540014CODI0000493239840`).
+- **Resultado en AWS (`21:42:05Z -> 21:42:09Z`):**
+  - `WebhookHandler` validó firma `Standard Webhooks` (`codi.qr.payment_received`) y persistió `EVENT#`, `TXN#` y `OUTBOX#`.
+  - `ReconciliationWorker` adquirió `LOCK#`, validó importe exacto (`1` centavo), ejecutó `orderMarkAsPaid` en Shopify GraphQL `2026-10` y marcó `OUTBOX#` como `DONE`.
+  - Estado final verificado en Shopify (`GET /api/orders`): `displayFinancialStatus: PAID`, `outstandingCents: 0`.
+
 
 
