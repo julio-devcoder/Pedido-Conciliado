@@ -1,4 +1,19 @@
-export const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+export let API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+
+export async function loadRuntimeConfig(): Promise<void> {
+  if (API_BASE) return;
+  try {
+    const resp = await fetch("/config.json", { cache: "no-store" });
+    if (resp.ok) {
+      const cfg = (await resp.json()) as { apiBaseUrl?: string };
+      if (cfg.apiBaseUrl) {
+        API_BASE = cfg.apiBaseUrl.replace(/\/$/, "");
+      }
+    }
+  } catch {
+    // Local Vite dev server proxies /api directly when config.json is absent
+  }
+}
 
 export function formatMxn(cents: number): string {
   const pesos = cents / 100;

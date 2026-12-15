@@ -45,7 +45,7 @@ from domain.security import (
     sanitize_num_ref,
     validate_mx_phone,
 )
-from repositories.base import LockConflictError, Repository
+from repositories.base import LeaseActiveError, LockConflictError, Repository
 
 
 class DomainError(Exception):
@@ -601,6 +601,9 @@ class PeyConnectEngine:
                 ExceptionCode.DUPLICATE_PAYMENT,
                 f"Pago duplicado detectado; el pedido ya está bloqueado por transacción {exc.winning_txn_id}.",
             )
+        except LeaseActiveError as exc:
+            # Same transaction already actively reconciling in another worker -> defer retry cleanly
+            raise ShopifyTransientError("Conciliación en curso en otro worker; reintento diferido.") from exc
 
         if lock.status == ReconciliationStatus.RECONCILED:
             txn.status = TxnStatus.VERIFIED

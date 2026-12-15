@@ -53,6 +53,8 @@ query ListOrders($first: Int!, $after: String) {
         displayFinancialStatus
         canMarkAsPaid
         paymentGatewayNames
+        tags
+        sourceName
         totalOutstandingSet {
           shopMoney {
             amount
@@ -83,6 +85,8 @@ query GetOrder($id: ID!) {
     displayFinancialStatus
     canMarkAsPaid
     paymentGatewayNames
+    tags
+    sourceName
     totalOutstandingSet {
       shopMoney {
         amount
@@ -128,6 +132,18 @@ def _node_to_order_snapshot(shop_domain: str, node: dict[str, Any]) -> OrderSnap
         for t in txns
     )
 
+    tags = [str(t).strip().lower() for t in (node.get("tags") or [])]
+    source_name = str(node.get("sourceName") or "").strip().lower()
+    if any(t in {"social", "instagram", "whatsapp", "facebook"} for t in tags) or source_name in {
+        "instagram",
+        "facebook",
+    }:
+        channel_hint = "social"
+    elif "recover" in tags:
+        channel_hint = "recover"
+    else:
+        channel_hint = "commerce"
+
     return OrderSnapshot(
         shop_domain=shop_domain,
         order_gid=str(node["id"]),
@@ -140,6 +156,7 @@ def _node_to_order_snapshot(shop_domain: str, node: dict[str, Any]) -> OrderSnap
         has_pending_authorization=has_pending_auth,
         can_mark_as_paid=bool(node.get("canMarkAsPaid", False)),
         created_at=str(node.get("createdAt", "")),
+        channel_hint=channel_hint,
     )
 
 

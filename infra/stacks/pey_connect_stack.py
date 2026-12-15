@@ -1,9 +1,17 @@
 from __future__ import annotations
 
+import shutil
+import subprocess
+import sys
 from pathlib import Path
+from typing import Any
+
+import jsii
 from aws_cdk import (
+    BundlingOptions,
     CfnOutput,
     Duration,
+    ILocalBundling,
     RemovalPolicy,
     Stack,
     aws_apigatewayv2 as apigwv2,
@@ -18,10 +26,66 @@ from aws_cdk import (
     aws_lambda_event_sources as lambda_sources,
     aws_logs as logs,
     aws_s3 as s3,
+    aws_s3_deployment as s3deploy,
     aws_secretsmanager as secretsmanager,
     aws_sqs as sqs,
 )
 from constructs import Construct
+
+
+@jsii.implements(ILocalBundling)
+class PythonLayerLocalBundling:
+    """Build Linux Python 3.12 Lambda layer directly from requirements-lambda.txt without Docker."""
+
+    def __init__(self, requirements_file: Path) -> None:
+        self.requirements_file = requirements_file
+
+    def try_bundle(self, output_dir: str, options: Any = None) -> bool:
+        target_dir = Path(output_dir) / "python"
+        target_dir.mkdir(parents=True, exist_ok=True)
+        cmd = [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "--quiet",
+            "--target",
+            str(target_dir),
+            "--platform",
+            "manylinux2014_x86_64",
+            "--implementation",
+            "cp",
+            "--python-version",
+            "3.12",
+            "--only-binary=:all:",
+            "-r",
+            str(self.requirements_file),
+        ]
+        res = subprocess.run(cmd, check=False)
+        return res.returncode == 0
+
+
+@jsii.implements(ILocalBundling)
+class FrontendLocalBundling:
+    """Build React/TypeScript SPA locally during CDK synth/deploy without Docker."""
+
+    def __init__(self, frontend_path: Path) -> None:
+        self.frontend_path = frontend_path
+
+    def try_bundle(self, output_dir: str, options: Any = None) -> bool:
+        node_modules = self.frontend_path / "node_modules"
+        if not node_modules.exists():
+            install_res = subprocess.run("npm ci --no-audit --no-fund", cwd=self.frontend_path, shell=True, check=False)
+            if install_res.returncode != 0:
+                return False
+        build_res = subprocess.run("npm run build", cwd=self.frontend_path, shell=True, check=False)
+        if build_res.returncode != 0:
+            return False
+        dist_dir = self.frontend_path / "dist"
+        if not dist_dir.exists():
+            return False
+        shutil.copytree(dist_dir, output_dir, dirs_exist_ok=True)
+        return True
 
 
 class PeyConnectStack(Stack):
@@ -116,7 +180,19 @@ class PeyConnectStack(Stack):
         deps_layer = _lambda.LayerVersion(
             self,
             "BackendDepsLayer",
-            code=_lambda.Code.from_asset(str((Path(__file__).resolve().parents[1] / "layer").resolve())),
+            code=_lambda.Code.from_asset(
+                backend_path,
+                exclude=["**", "!requirements-lambda.txt"],
+                bundling=BundlingOptions(
+                    image=_lambda.Runtime.PYTHON_3_12.bundling_image,
+                    command=[
+                        "bash",
+                        "-c",
+                        "pip install --no-cache-dir -r requirements-lambda.txt -t /asset-output/python",
+                    ],
+                    local=PythonLayerLocalBundling(Path(backend_path) / "requirements-lambda.txt"),
+                ),
+            ),
             compatible_runtimes=[_lambda.Runtime.PYTHON_3_12],
             description="httpx, PyJWT, standardwebhooks for Pey Connect",
         )
@@ -294,6 +370,33 @@ class PeyConnectStack(Stack):
                     ttl=Duration.seconds(0),
                 ),
             ],
+        )
+
+        # 10b. Deploy Frontend SPA + runtime config.json 100% via CDK
+        frontend_path = (Path(__file__).resolve().parents[2] / "frontend").resolve()
+        s3deploy.BucketDeployment(
+            self,
+            "FrontendDeployment",
+            sources=[
+                s3deploy.Source.asset(
+                    str(frontend_path),
+                    exclude=["node_modules", "node_modules/**", "dist", "dist/**", ".vite"],
+                    bundling=BundlingOptions(
+                        image=_lambda.Runtime.NODEJS_20_X.bundling_image,
+                        command=[
+                            "bash",
+                            "-c",
+                            "npm ci && npm run build && cp -r dist/* /asset-output/",
+                        ],
+                        local=FrontendLocalBundling(frontend_path),
+                    ),
+                ),
+                s3deploy.Source.json_data("config.json", {"apiBaseUrl": http_api.api_endpoint}),
+            ],
+            destination_bucket=frontend_bucket,
+            distribution=distribution,
+            distribution_paths=["/*"],
+            exclude=["demo-media/*"],
         )
 
         # 11. CloudWatch Alarms (DLQ depth + Lambda errors)

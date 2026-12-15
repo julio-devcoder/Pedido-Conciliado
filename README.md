@@ -45,21 +45,21 @@ Abrir `http://localhost:5173`. Para smoke test seguro (sin cargos reales):
 .\.venv\Scripts\python.exe scripts\smoke.py --base-url http://127.0.0.1:8000
 ```
 
-## 4. Despliegue en AWS (requiere autorización explícita)
+## 4. Despliegue 100% mediante AWS CDK
+Todo el proyecto (DynamoDB, SQS/DLQ, Secrets Manager, API Gateway, 4 Lambdas Python 3.12 + Layer, S3 privado, CloudFront OAC, compilación del frontend React + `config.json` e invalidación de caché) se despliega con **un solo comando CDK**, sin pasos manuales de `aws s3 sync`:
+
 1. Verificar identidad y región: `aws sts get-caller-identity` (`us-east-2` con `CDKToolkit` listo).
-2. Revisar cambios: `cd infra; cdk diff`
-3. Desplegar: `cdk deploy --context stage=dev`
-4. Configurar secretos en AWS Secrets Manager (nunca en el repositorio):
-   - `pey-connect/dev/shopify`: `{"clientId":"...","clientSecret":"...","offlineAccessToken":"..."}`
-   - `pey-connect/dev/pey`: `{"apiKey":"...","webhookSecret":"whsec_..."}`
-5. Construir y subir frontend a S3 + invalidar CloudFront:
+2. Revisar cambios: `cd infra; cdk diff --context stage=dev`
+3. Desplegar todo el stack:
    ```powershell
-   cd frontend
-   $env:VITE_API_BASE_URL="<HttpApiUrl_del_output_CDK>"
-   npm run build
-   aws s3 sync dist/ s3://<FrontendBucketName>/ --delete
+   cd infra
+   cdk deploy --context stage=dev
    ```
-6. Registrar `<HttpApiUrl>/webhooks/pey` en el Portal de Pey (con una API Key dedicada exclusivamente a Pey Connect) y `<HttpApiUrl>/webhooks/shopify` en Shopify Partners (`app/uninstalled`).
+4. Cargar secretos en AWS Secrets Manager (nunca en el repositorio) usando el helper interactivo o `--from-env`:
+   ```powershell
+   .\.venv\Scripts\python.exe scripts\configure_secrets.py --stage dev --region us-east-2
+   ```
+5. Registrar `<HttpApiUrl>/webhooks/pey` en el Portal de Pey (con una API Key dedicada exclusivamente a esta app) y `<HttpApiUrl>/webhooks/shopify` en Shopify (`orders/create` y `app/uninstalled`).
 
 ## 5. Rollback y Limpieza tras el concurso
 ```powershell

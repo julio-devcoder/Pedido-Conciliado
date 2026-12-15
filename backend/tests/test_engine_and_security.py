@@ -645,3 +645,42 @@ def test_webhook_correlates_when_shop_pey_api_key_id_is_empty(env: AppRuntime):
     assert res["accepted"] is True
     txn = env.engine.reconcile_transaction("pey", "txn_empty_keyid_001")
     assert txn.reconciliation_status == ReconciliationStatus.RECONCILED
+
+
+def test_same_transaction_parallel_workers_single_mark_paid(env: AppRuntime):
+    intent = env.engine.create_or_reuse_intent(SHOP_A, "gid://shopify/Order/1001")
+    raw, headers = _sign_pey_webhook(
+        {
+            "type": "codi.qr.payment_received",
+            "amount": 150,
+            "apiKeyId": PEY_KEY_ID,
+            "bankAccountId": BANK_ACC_ID,
+            "codiQrId": intent.codi_qr_id,
+            "transactionId": "txn_same_race_001",
+        },
+        msg_id="msg_same_race_001",
+    )
+    env.engine.ingest_pey_webhook(raw, headers, WEBHOOK_SECRET)
+
+    original_mark = env.shopify.mark_order_as_paid
+
+    def slow_mark(shop_domain: str, order_gid: str):
+        time.sleep(0.15)
+        return original_mark(shop_domain, order_gid)
+
+    env.shopify.mark_order_as_paid = slow_mark
+
+    def run_worker():
+        try:
+            return ("OK", env.engine.reconcile_transaction("pey", "txn_same_race_001").reconciliation_status.value)
+        except ShopifyTransientError:
+            return ("DEFERRED", None)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(run_worker)
+        f2 = pool.submit(run_worker)
+        outcomes = [f1.result(), f2.result()]
+
+    assert len(env.shopify.mark_paid_calls) == 1
+    assert ("OK", "RECONCILED") in outcomes
+    assert all(o in {("OK", "RECONCILED"), ("DEFERRED", None)} for o in outcomes)

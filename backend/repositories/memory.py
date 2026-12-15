@@ -16,7 +16,7 @@ from domain.models import (
     ShopConfig,
     utc_now_iso,
 )
-from .base import LockConflictError
+from .base import LeaseActiveError, LockConflictError
 
 
 class InMemoryRepository:
@@ -153,10 +153,21 @@ class InMemoryRepository:
                 return new_lock
             if existing.winning_txn_id != txn_id:
                 raise LockConflictError(existing.winning_txn_id)
-            # Same txn resuming durable state
+            if existing.status == ReconciliationStatus.RECONCILED:
+                return copy.deepcopy(existing)
+            now = utc_now_iso()
+            if (
+                existing.status == ReconciliationStatus.RECONCILING
+                and existing.lease_expires_at
+                and existing.lease_expires_at > now
+            ):
+                raise LeaseActiveError(f"Active lease held for {txn_id} until {existing.lease_expires_at}")
+            # Same txn resuming durable state after expiry, RETRYABLE, or UNKNOWN
             existing.lease_expires_at = lease_expires_at
+            if existing.status != ReconciliationStatus.UNKNOWN:
+                existing.status = ReconciliationStatus.RECONCILING
             existing.version += 1
-            existing.updated_at = utc_now_iso()
+            existing.updated_at = now
             self._order_locks[key] = copy.deepcopy(existing)
             return copy.deepcopy(existing)
 

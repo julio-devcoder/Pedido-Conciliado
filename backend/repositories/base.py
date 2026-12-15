@@ -24,6 +24,10 @@ class LockConflictError(Exception):
         self.winning_txn_id = winning_txn_id
 
 
+class LeaseActiveError(Exception):
+    """Raised when another worker holds an active lease for the same transaction."""
+
+
 class Repository(Protocol):
     # Shop config
     def get_shop_config(self, shop_domain: str) -> ShopConfig | None: ...

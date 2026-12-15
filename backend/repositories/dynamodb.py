@@ -23,7 +23,7 @@ from domain.models import (
     TxnStatus,
     utc_now_iso,
 )
-from .base import LockConflictError
+from .base import LeaseActiveError, LockConflictError
 
 
 def _strip_none(d: dict[str, Any]) -> dict[str, Any]:
@@ -274,9 +274,40 @@ class DynamoDBRepository:
                 raise
             if existing.winning_txn_id != txn_id:
                 raise LockConflictError(existing.winning_txn_id) from exc
+            if existing.status == ReconciliationStatus.RECONCILED:
+                return existing
+            next_status = (
+                existing.status.value
+                if existing.status == ReconciliationStatus.UNKNOWN
+                else ReconciliationStatus.RECONCILING.value
+            )
+            next_version = existing.version + 1
+            try:
+                self._table.update_item(
+                    Key={"PK": pk, "SK": sk},
+                    UpdateExpression="SET lease_expires_at = :lease, #st = :next_st, version = :next_ver, updated_at = :now",
+                    ConditionExpression="winning_txn_id = :txn AND version = :ver AND (#st <> :reconciling OR lease_expires_at <= :now)",
+                    ExpressionAttributeNames={"#st": "status"},
+                    ExpressionAttributeValues={
+                        ":txn": txn_id,
+                        ":ver": existing.version,
+                        ":reconciling": ReconciliationStatus.RECONCILING.value,
+                        ":now": now,
+                        ":lease": lease_expires_at,
+                        ":next_st": next_status,
+                        ":next_ver": next_version,
+                    },
+                )
+            except ClientError as update_exc:
+                if update_exc.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
+                    raise LeaseActiveError(
+                        "Another worker currently holds an active lease for this transaction."
+                    ) from update_exc
+                raise
             existing.lease_expires_at = lease_expires_at
-            existing.version += 1
-            self.update_order_lock(existing)
+            existing.status = ReconciliationStatus(next_status)
+            existing.version = next_version
+            existing.updated_at = now
             return existing
 
     def get_order_lock(self, shop_domain: str, order_gid: str) -> OrderLock | None:
