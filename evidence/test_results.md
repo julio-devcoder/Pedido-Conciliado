@@ -3,7 +3,7 @@
 **Fecha:** 2026-12-15 (CDMX)
 
 ## 1. Pruebas Unitarias, Concurrencia y Adversas (`pytest backend/tests -v`)
-- **Resultado:** `17 passed in 1.37s` (0 fallos, 0 omitidos).
+- **Resultado:** `18 passed in 0.75s` (0 fallos, 0 omitidos).
 - **Casos verificados (Tabla de Aceptación Sección 10):**
   - `test_money_strict_cents_parsing`: centavos enteros, rechazo de >2 decimales, negativos y monedas ≠ MXN.
   - `test_invalid_pey_signature_and_stale_timestamp`: firma `standardwebhooks` inválida y timestamp fuera de ventana -> 401, cero efectos.
@@ -22,9 +22,10 @@
   - `test_full_demo_api_lifecycle_and_public_pay_flow`: ciclo completo HTTP API (`/health`, `/api/config`, `/api/orders`, `/api/orders/{id}/intents`, `/api/intents/{id}/share`, `/api/public/pay/{token}` con `Referrer-Policy: no-referrer`, `/api/demo/simulate-payment`, `/api/metrics`).
   - `test_shopify_orders_create_webhook_auto_creates_intent`: webhook HMAC `orders/create` genera automáticamente QR CoDi + enlace `/pay/{token}` para pedidos manuales y omite limpiamente pedidos con tarjeta.
   - `test_webhook_correlates_when_shop_pey_api_key_id_is_empty`: correlación automática por comodín `*` cuando `PEY_API_KEY_ID` no está configurado en tienda.
+  - `test_same_transaction_parallel_workers_single_mark_paid`: dos workers ejecutando simultáneamente el mismo `transactionId` ejecutan `orderMarkAsPaid` **estrictamente una vez** mediante bloqueo condicional con lease.
 
-## 2. Infraestructura AWS CDK (`cd infra; cdk synth --no-notices`)
-- **Resultado:** Síntesis CloudFormation exitosa (`PeyConnect-dev`).
+## 2. Infraestructura AWS CDK 100% Reproducible (`cd infra; cdk synth` y `cdk deploy`)
+- **Resultado:** Síntesis limpia sin carpetas preconstruidas (`infra/layer` y `frontend/dist` eliminados previamente) y despliegue completo (`96.68s`) exclusivamente mediante AWS CDK (`ILocalBundling` para `BackendDepsLayer` desde `backend/requirements-lambda.txt` y `s3_deployment.BucketDeployment` para el frontend React + `config.json` + invalidación CloudFront).
 - **Recursos verificados en plantilla:** DynamoDB (`PeyConnectTable` + `GSI1`), Secrets Manager (`ShopifyCredentialsSecret`, `PeyCredentialsSecret`), SQS + DLQ (`ReconciliationQueue`, `ReconciliationDLQ`), 4 Lambdas Python 3.12 (`ApiHandler`, `WebhookHandler`, `ReconciliationWorker`, `OutboxDispatcher`), EventBridge (`OutboxScheduleRule`), API Gateway HTTP API (`PeyConnectHttpApi`), S3 privado + CloudFront OAC (`FrontendBucket`, `FrontendDistribution`), CloudWatch Alarms (`ReconciliationDLQAlarm`, `WebhookErrorAlarm`).
 
 ## 3. Compilación Frontend (`cd frontend; npm run build`)
@@ -54,6 +55,11 @@
   - `WebhookHandler` validó firma `Standard Webhooks` (`codi.qr.payment_received`) y persistió `EVENT#`, `TXN#` y `OUTBOX#`.
   - `ReconciliationWorker` adquirió `LOCK#`, validó importe exacto (`1` centavo), ejecutó `orderMarkAsPaid` en Shopify GraphQL `2026-10` y marcó `OUTBOX#` como `DONE`.
   - Estado final verificado en Shopify (`GET /api/orders`): `displayFinancialStatus: PAID`, `outstandingCents: 0`.
+- **Verificación post-despliegue CDK (`BucketDeployment`):**
+  - `GET https://d5hqpo34lt85t.cloudfront.net/config.json` -> `200 {"apiBaseUrl":"https://hxeqr3wqwg.execute-api.us-east-2.amazonaws.com"}`
+  - `GET https://d5hqpo34lt85t.cloudfront.net/` -> `200`
+  - `GET https://hxeqr3wqwg.execute-api.us-east-2.amazonaws.com/health` -> `200`
+  - `GET https://hxeqr3wqwg.execute-api.us-east-2.amazonaws.com/api/orders` -> `200` (`#1001 PAID commerce RECONCILED`)
 
 
 
