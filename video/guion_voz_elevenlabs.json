@@ -1,0 +1,58 @@
+{
+  "project": "Pedido Conciliado — Hackatón México 2026 (Shopify Bounty)",
+  "language": "es-MX",
+  "input_video": "D:\\julito\\1MIO\\pey_connect\\video\\Pedido_Conciliado_Demo_SinVoz.mp4",
+  "output_video": "D:\\julito\\1MIO\\pey_connect\\video\\Pedido_Conciliado_Demo_Hackaton2026.mp4",
+  "total_video_duration_sec": 144.4,
+  "segments": [
+    {
+      "id": "s01",
+      "scene_title": "El Problema",
+      "start_sec": 0.5,
+      "max_duration_sec": 18.5,
+      "text": "Si vendes en Shopify en México y aceptas transferencias o pagos manuales, sabes lo desgastante que es pedir capturas de pantalla por WhatsApp, buscar referencias en tu banco y arriesgarte a marcar pedidos duplicados o con montos incompletos. Conciliar un pedido no debería tomar horas."
+    },
+    {
+      "id": "s02",
+      "scene_title": "Presentación de Pedido Conciliado",
+      "start_sec": 19.9,
+      "max_duration_sec": 19.5,
+      "text": "Presentamos Pedido Conciliado, una aplicación independiente para Shopify que integra CoDi mediante el API de pey, desplegada al cien por ciento con AWS CDK. Sobre un mismo motor serverless conecta tres flujos: cobro en tienda, recuperación de pedidos pendientes y ventas desde redes sociales, con rigor financiero real."
+    },
+    {
+      "id": "s03",
+      "scene_title": "Tienda Real Conectada",
+      "start_sec": 40.3,
+      "max_duration_sec": 20.5,
+      "text": "Aquí vemos nuestra tienda real de desarrollo en pesos mexicanos, Café Monte Albán, con CoDi habilitado como método de pago manual sin modificar el checkout nativo de Shopify. Cuando un cliente confirma un pedido elegible, el webhook orders/create firmado con HMAC genera al instante un código QR CoDi exacto en pey."
+    },
+    {
+      "id": "s04",
+      "scene_title": "Prueba Real de 0.01 MXN",
+      "start_sec": 61.7,
+      "max_duration_sec": 25.5,
+      "text": "Veamos la prueba real de extremo a extremo. En el panel de Pedido Conciliado aparece el pedido mil uno por un centavo con el QR oficial de Banxico generado vía pey. Al escanear y pagar desde una app bancaria mexicana, pey entrega el webhook firmado, nuestro worker valida el monto en centavos, adquiere un bloqueo atómico y ejecuta orderMarkAsPaid: en tres segundos Shopify marca el pedido como Pagado."
+    },
+    {
+      "id": "s05",
+      "scene_title": "Recover, Social y Vista Móvil",
+      "start_sec": 88.1,
+      "max_duration_sec": 18.5,
+      "text": "Para pedidos pendientes o creados desde redes sociales, la app genera enlaces opacos temporales con hash SHA-256 sin exponer datos personales del comprador. Desde su celular, el cliente puede escanear el QR o pedir una notificación Push CoDi con consentimiento explícito y límite de solicitudes, o el operador puede compartir la liga manualmente por WhatsApp."
+    },
+    {
+      "id": "s06",
+      "scene_title": "Arquitectura 100% AWS CDK y Pruebas",
+      "start_sec": 107.5,
+      "max_duration_sec": 20.5,
+      "text": "Toda la infraestructura se despliega de forma reproducible únicamente con AWS CDK: API Gateway, cuatro Lambdas en Python tres punto doce, DynamoDB con bloqueo condicional por lease, colas SQS con DLQ y patrón Outbox en EventBridge, más CloudFront y S3 privado. Contamos con dieciocho pruebas automatizadas que validan firmas, concurrencia paralela, discrepancias y timeouts."
+    },
+    {
+      "id": "s07",
+      "scene_title": "Cierre Shopify Bounty",
+      "start_sec": 128.9,
+      "max_duration_sec": 14.5,
+      "text": "Menos revisión manual, cero cobros acreditados dos veces y confirmación bancaria real con CoDi mediante el API de pey para comercios mexicanos en Shopify. Pedido Conciliado, nuestra candidatura al Shopify Bounty del Hackatón México dos mil veintiséis. Muchas gracias."
+    }
+  ]
+}
