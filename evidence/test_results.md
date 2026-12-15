@@ -3,7 +3,7 @@
 **Fecha:** 2026-12-15 (CDMX)
 
 ## 1. Pruebas Unitarias, Concurrencia y Adversas (`pytest backend/tests -v`)
-- **Resultado:** `16 passed in 0.58s` (0 fallos, 0 omitidos).
+- **Resultado:** `17 passed in 1.37s` (0 fallos, 0 omitidos).
 - **Casos verificados (Tabla de Aceptación Sección 10):**
   - `test_money_strict_cents_parsing`: centavos enteros, rechazo de >2 decimales, negativos y monedas ≠ MXN.
   - `test_invalid_pey_signature_and_stale_timestamp`: firma `standardwebhooks` inválida y timestamp fuera de ventana -> 401, cero efectos.
@@ -21,6 +21,7 @@
   - `test_intent_reuse_unknown_event_and_base64_webhook`: recarga reutiliza intento activo sin llamar dos veces a Pey; evento desconocido base64 auditado sin efectos indebidos.
   - `test_full_demo_api_lifecycle_and_public_pay_flow`: ciclo completo HTTP API (`/health`, `/api/config`, `/api/orders`, `/api/orders/{id}/intents`, `/api/intents/{id}/share`, `/api/public/pay/{token}` con `Referrer-Policy: no-referrer`, `/api/demo/simulate-payment`, `/api/metrics`).
   - `test_shopify_orders_create_webhook_auto_creates_intent`: webhook HMAC `orders/create` genera automáticamente QR CoDi + enlace `/pay/{token}` para pedidos manuales y omite limpiamente pedidos con tarjeta.
+  - `test_webhook_correlates_when_shop_pey_api_key_id_is_empty`: correlación automática por comodín `*` cuando `PEY_API_KEY_ID` no está configurado en tienda.
 
 ## 2. Infraestructura AWS CDK (`cd infra; cdk synth --no-notices`)
 - **Resultado:** Síntesis CloudFormation exitosa (`PeyConnect-dev`).
@@ -40,7 +41,8 @@
 - **Smoke Remoto (`scripts/smoke.py --base-url https://hxeqr3wqwg.execute-api.us-east-2.amazonaws.com`):**
   - `GET /health` -> `200 {'status': 'ok', 'service': 'pey-connect'}`
   - `POST /webhooks/pey` (sin firma) -> `401` rechazado
-  - `GET /api/config` -> `200 cafe-oaxaca-demo.myshopify.com`
-  - `GET /api/orders` -> `200` (5 pedidos)
+  - `GET /api/config` -> `200 shopDomain='pey-connect-demo.myshopify.com', demoMode=False, livePeyEnabled=True, liveShopifyEnabled=True, shopifyApiVersion='2026-10'`
+  - `GET /api/orders` -> `200` (consulta en vivo a Shopify Admin GraphQL `2026-10`, `0` pedidos iniciales antes de crear pedido de prueba)
+  - Rebranding público aplicado conforme a Regla 6.8: **Pedido Conciliado** (`frontend` actualizado en S3 + CloudFront).
 
 

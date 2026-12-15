@@ -1,6 +1,6 @@
 # Declaración de Dependencias de Terceros y Componentes Previos
 
-**Proyecto:** Pey Connect (repositorio 100% independiente creado desde cero para Hackatón México 2026 — Shopify Bounty).  
+**Proyecto:** Pedido Conciliado (nombre interno del repositorio `pey_connect`, creado desde cero de forma 100% independiente para Hackatón México 2026 — Shopify Bounty, cumpliendo Regla 6.8 de marca).  
 **Componentes previos incorporados:** Ninguno. No se reutilizó código de Imprime Libre ni de otros proyectos previos.  
 **Activos de marca:** No se incorporaron logotipos registrados de Shopify, Banxico, CoDi ni Pey sin autorización.
 

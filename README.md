@@ -1,8 +1,8 @@
-# Pey Connect — Conciliación CoDi para Shopify (Hackatón México 2026 — Shopify Bounty)
+# Pedido Conciliado — Conciliación CoDi para Shopify (Hackatón México 2026 — Shopify Bounty)
 
-Pey Connect vincula pedidos elegibles de pago manual en **Shopify** con cobros **CoDi®** vía la API oficial de **Pey** (`https://api.pey.mx`), verifica confirmaciones bancarias firmadas con **Standard Webhooks** y concilia pedidos de forma segura e idempotente sobre infraestructura 100% **AWS CDK + API Gateway + Lambda Python + DynamoDB + SQS/DLQ**.
+**Pedido Conciliado** (aplicación independiente conforme a la Regla 6.8 del Hackatón México 2026; nombre interno del repositorio: `pey_connect`) vincula pedidos elegibles de pago manual en **Shopify** con cobros **CoDi®** mediante el API de **pey** (`https://api.pey.mx`), verifica confirmaciones bancarias firmadas con **Standard Webhooks** y concilia pedidos de forma segura e idempotente sobre infraestructura 100% **AWS CDK + API Gateway + Lambda Python + DynamoDB + SQS/DLQ**.
 
-> **Nota de transparencia (Puerta G0):** Pey Connect opera sobre pedidos existentes con método de pago manual configurado (`orderMarkAsPaid`), sin inyectar opciones en el checkout nativo de Shopify ni eludir tarifas. Ver análisis completo en [docs/eligibility.md](docs/eligibility.md).
+> **Nota de transparencia (Puerta G0 y Regla 6.8):** Pedido Conciliado no es un producto oficial de pey ni de Shopify; integra CoDi® mediante el API público de pey y opera sobre pedidos existentes con método de pago manual configurado (`orderMarkAsPaid`), sin inyectar opciones en el checkout nativo de Shopify ni eludir tarifas. Ver análisis completo en [docs/eligibility.md](docs/eligibility.md).
 
 ## Estructura del Proyecto
 - `infra/`: Stack AWS CDK en Python (`PeyConnectStack`).

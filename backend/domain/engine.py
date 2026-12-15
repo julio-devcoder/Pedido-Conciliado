@@ -224,7 +224,9 @@ class PeyConnectEngine:
         intent.qr_image = qr.qr_image
         intent.status = IntentStatus.PENDING
         self.repo.save_intent(intent, set_active_for_order=True)
-        self.repo.map_provider_intent(cfg.pey_api_key_id, qr.codi_qr_id, shop_domain, intent_id)
+        if cfg.pey_api_key_id:
+            self.repo.map_provider_intent(cfg.pey_api_key_id, qr.codi_qr_id, shop_domain, intent_id)
+        self.repo.map_provider_intent("*", qr.codi_qr_id, shop_domain, intent_id)
         self._audit(
             shop_domain,
             "INTENT_CREATED",
@@ -386,7 +388,9 @@ class PeyConnectEngine:
         intent.push_transaction_id = push.transaction_id
         intent.push_codi_id = push.codi_id
         self.repo.save_intent(intent, set_active_for_order=False)
-        self.repo.map_provider_intent(cfg.pey_api_key_id, push.transaction_id, link.shop_domain, intent.intent_id)
+        if cfg.pey_api_key_id:
+            self.repo.map_provider_intent(cfg.pey_api_key_id, push.transaction_id, link.shop_domain, intent.intent_id)
+        self.repo.map_provider_intent("*", push.transaction_id, link.shop_domain, intent.intent_id)
         self._audit(
             link.shop_domain,
             "PUSH_SENT",
@@ -443,9 +447,9 @@ class PeyConnectEngine:
         # Correlate to (shop_domain, intent_id) via authoritative provider map (never trust metadata alone)
         mapping: tuple[str, str] | None = None
         if event_type == "codi.qr.payment_received" and codi_qr_id:
-            mapping = self.repo.lookup_provider_intent(api_key_id, codi_qr_id)
+            mapping = self.repo.lookup_provider_intent(api_key_id, codi_qr_id) or self.repo.lookup_provider_intent("*", codi_qr_id)
         elif event_type == "codi.pn.payment_received":
-            mapping = self.repo.lookup_provider_intent(api_key_id, txn_id)
+            mapping = self.repo.lookup_provider_intent(api_key_id, txn_id) or self.repo.lookup_provider_intent("*", txn_id)
 
         shop_domain = mapping[0] if mapping else "uncorrelated"
         intent_id = mapping[1] if mapping else None

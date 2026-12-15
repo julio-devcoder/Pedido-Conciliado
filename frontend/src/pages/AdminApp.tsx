@@ -150,8 +150,8 @@ export function AdminApp() {
     <div className="app-shell">
       <header className="topbar">
         <div className="brand">
-          <h1>Pey Connect</h1>
-          <span className="badge badge-info">CoDi para Shopify</span>
+          <h1>Pedido Conciliado</h1>
+          <span className="badge badge-info">CoDi para Shopify · vía API de pey</span>
           {config?.demoMode && <span className="badge badge-warn">MODO DEMO</span>}
         </div>
         <div className="row">

@@ -88,7 +88,7 @@ export function PublicPayPage({ token }: Props) {
           <>
             {data.demoMode && (
               <div className="demo-banner">
-                <strong>Modo Demo:</strong> Esta es una solicitud de prueba de Pey Connect.
+                <strong>Modo Demo:</strong> Esta es una solicitud de prueba de Pedido Conciliado.
               </div>
             )}
 
@@ -197,7 +197,7 @@ export function PublicPayPage({ token }: Props) {
             )}
 
             <p className="muted" style={{ marginTop: 16, fontSize: "0.78rem", textAlign: "center" }}>
-              Verificación bancaria vía Pey + CoDi® (Banxico). Nunca compartas capturas como comprobante único.
+              Verificación bancaria CoDi® mediante la API de pey. Aplicación independiente; nunca compartas capturas como comprobante único.
             </p>
           </>
         )}

@@ -622,3 +622,26 @@ def test_shopify_orders_create_webhook_auto_creates_intent(env: AppRuntime):
     assert resp2["statusCode"] == 200
     data2 = json.loads(resp2["body"])
     assert data2["skipped"] == "PENDING_AUTHORIZATION"
+
+
+def test_webhook_correlates_when_shop_pey_api_key_id_is_empty(env: AppRuntime):
+    cfg = env.repo.get_shop_config(SHOP_A)
+    cfg.pey_api_key_id = ""
+    env.repo.put_shop_config(cfg)
+
+    intent = env.engine.create_or_reuse_intent(SHOP_A, "gid://shopify/Order/1001")
+    raw, headers = _sign_pey_webhook(
+        {
+            "type": "codi.qr.payment_received",
+            "amount": 150,
+            "apiKeyId": "01RUNTIMEKEYFROMPEY",
+            "bankAccountId": BANK_ACC_ID,
+            "codiQrId": intent.codi_qr_id,
+            "transactionId": "txn_empty_keyid_001",
+        },
+        msg_id="msg_empty_keyid_001",
+    )
+    res = env.engine.ingest_pey_webhook(raw, headers, WEBHOOK_SECRET)
+    assert res["accepted"] is True
+    txn = env.engine.reconcile_transaction("pey", "txn_empty_keyid_001")
+    assert txn.reconciliation_status == ReconciliationStatus.RECONCILED
