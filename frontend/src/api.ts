@@ -179,15 +179,19 @@ async function request<T>(path: string, init?: RequestInit, auth = true): Promis
 export const api = {
   getConfig: () => request<ShopConfigDto>("/api/config"),
   getOrders: () => request<{ orders: OrderRowDto[]; nextCursor: string | null }>("/api/orders"),
-  createIntent: (orderGid: string, channel: string) =>
-    request<PaymentIntentDto>(
-      `/api/orders/${encodeURIComponent(orderGid)}/intents`,
+  createIntent: (orderGid: string, channel: string) => {
+    const shortId = orderGid.startsWith("gid://shopify/Order/")
+      ? orderGid.slice("gid://shopify/Order/".length)
+      : orderGid;
+    return request<PaymentIntentDto>(
+      `/api/orders/${encodeURIComponent(shortId)}/intents`,
       {
         method: "POST",
-        headers: { "Idempotency-Key": `idem-${orderGid}-${Date.now()}` },
+        headers: { "Idempotency-Key": `idem-${shortId}-${Date.now()}` },
         body: JSON.stringify({ channel }),
       }
-    ),
+    );
+  },
   shareIntent: (intentId: string, channel: string) =>
     request<{ token: string; path: string; url?: string; expiresAt: string; channel: string }>(
       `/api/intents/${encodeURIComponent(intentId)}/share`,
