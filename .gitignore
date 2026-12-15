@@ -16,6 +16,7 @@ frontend/.vite/
 # AWS CDK
 infra/cdk.out/
 infra/layer/
+.tmp_assets/
 cdk.out/
 *.zip
 

@@ -102,26 +102,59 @@ export interface PublicPayDto {
   demoMode: boolean;
 }
 
+const TOKEN_STORAGE_KEY = "pey_connect_admin_token";
+
+function normalizeToken(raw: string): string {
+  let t = raw.trim();
+  if (t.startsWith("ADMIN_ACCESS_TOKEN=")) {
+    t = t.slice("ADMIN_ACCESS_TOKEN=".length).trim();
+  }
+  return t.replace(/^["']|["']$/g, "");
+}
+
+export function setStoredAdminToken(raw: string): void {
+  const clean = normalizeToken(raw);
+  if (clean) {
+    window.sessionStorage.setItem(TOKEN_STORAGE_KEY, clean);
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, clean);
+  }
+}
+
+export function clearStoredAdminToken(): void {
+  window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+}
+
 function getSessionToken(): string {
   // 1. Shopify Admin App Bridge JWT if embedded
   const win = window as unknown as { __SHOPIFY_SESSION_TOKEN__?: string };
   if (win.__SHOPIFY_SESSION_TOKEN__) {
     return win.__SHOPIFY_SESSION_TOKEN__;
   }
-  // 2. Standalone admin token passed via ?adminToken=... (stored in sessionStorage, stripped from URL)
+  // 2. Standalone admin token passed via ?adminToken=... (case-insensitive)
   const params = new URLSearchParams(window.location.search);
-  const urlToken = params.get("adminToken");
-  if (urlToken) {
-    window.sessionStorage.setItem("pey_connect_admin_token", urlToken);
-    params.delete("adminToken");
+  let urlToken: string | null = null;
+  let matchedKey: string | null = null;
+  for (const [k, v] of params.entries()) {
+    if (["admintoken", "token"].includes(k.toLowerCase()) && v.trim()) {
+      urlToken = normalizeToken(v);
+      matchedKey = k;
+      break;
+    }
+  }
+  if (urlToken && matchedKey) {
+    setStoredAdminToken(urlToken);
+    params.delete(matchedKey);
     const cleanSearch = params.toString();
     const cleanUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ""}${window.location.hash}`;
     window.history.replaceState({}, "", cleanUrl);
     return urlToken;
   }
-  const stored = window.sessionStorage.getItem("pey_connect_admin_token");
+  const stored =
+    window.sessionStorage.getItem(TOKEN_STORAGE_KEY) ||
+    window.localStorage.getItem(TOKEN_STORAGE_KEY);
   if (stored) {
-    return stored;
+    return normalizeToken(stored);
   }
   // 3. Fallback to explicit demo token when backend is in DEMO_MODE
   return "demo-session-token";

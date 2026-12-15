@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   api,
+  clearStoredAdminToken,
   ExceptionDto,
   formatMxn,
   MetricsDto,
   OrderRowDto,
   PaymentIntentDto,
+  setStoredAdminToken,
   ShopConfigDto,
 } from "../api";
 import { QrCodeCanvas } from "../components/QrCodeCanvas";
@@ -42,6 +44,7 @@ export function AdminApp() {
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tokenInput, setTokenInput] = useState("");
 
   const refreshAll = useCallback(async () => {
     try {
@@ -169,7 +172,47 @@ export function AdminApp() {
         </div>
       )}
 
-      {error && <div className="error-box" role="alert">{error}</div>}
+      {error && (
+        <div className="error-box" role="alert">
+          <div>{error}</div>
+          {(error.includes("JWT") || error.includes("token") || error.includes("401")) && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!tokenInput.trim()) return;
+                setStoredAdminToken(tokenInput);
+                setTokenInput("");
+                await refreshAll();
+              }}
+              className="row"
+              style={{ marginTop: 10 }}
+            >
+              <input
+                className="input"
+                type="password"
+                style={{ maxWidth: 360 }}
+                placeholder="Pega tu ADMIN_ACCESS_TOKEN (línea 23 de .env)"
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value)}
+                aria-label="Token de acceso administrador"
+              />
+              <button type="submit" className="btn btn-primary">
+                Conectar panel
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  clearStoredAdminToken();
+                  setError("Sesión limpiada. Ingresa tu ADMIN_ACCESS_TOKEN.");
+                }}
+              >
+                Limpiar sesión
+              </button>
+            </form>
+          )}
+        </div>
+      )}
       {banner && (
         <div
           style={{
