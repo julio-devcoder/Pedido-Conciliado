@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import hmac
 import json
 import os
 import time
@@ -62,6 +63,9 @@ def _authenticate_admin(event: dict[str, Any], rt: AppRuntime) -> str:
         # Allow explicit demo token ONLY when DEMO_MODE is active
         if rt.demo_mode and token == "demo-session-token":
             return DEMO_SHOP_DOMAIN
+        # Allow configured standalone admin access token (for live CloudFront dashboard / jury demo)
+        if rt.admin_access_token and hmac.compare_digest(token, rt.admin_access_token):
+            return rt.active_shop_domain
         return verify_shopify_session_jwt(token, rt.shopify_client_secret, rt.shopify_client_id)
     raise ShopifyAuthError("Falta token de sesión Shopify (Authorization: Bearer <jwt>).")
 
@@ -115,6 +119,8 @@ def handle_api_request(event: dict[str, Any], rt: AppRuntime) -> dict[str, Any]:
                     "allowedManualMethods": cfg.allowed_manual_methods,
                     "publicPayEnabled": cfg.public_pay_enabled,
                     "demoMode": cfg.demo_mode,
+                    "livePeyEnabled": rt.live_pey_enabled,
+                    "liveShopifyEnabled": rt.live_shopify_enabled,
                     "referenceFeeBps": cfg.reference_fee_bps,
                     "shopifyApiVersion": cfg.shopify_api_version,
                 },

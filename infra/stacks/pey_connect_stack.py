@@ -113,6 +113,14 @@ class PeyConnectStack(Stack):
             exclude=["tests", "tests/**", ".pytest_cache", "**/__pycache__", "*.pyc", ".venv"],
         )
 
+        deps_layer = _lambda.LayerVersion(
+            self,
+            "BackendDepsLayer",
+            code=_lambda.Code.from_asset(str((Path(__file__).resolve().parents[1] / "layer").resolve())),
+            compatible_runtimes=[_lambda.Runtime.PYTHON_3_12],
+            description="httpx, PyJWT, standardwebhooks for Pey Connect",
+        )
+
         # 5. API Lambda (Admin + Public Pay + Health)
         api_fn = _lambda.Function(
             self,
@@ -121,6 +129,7 @@ class PeyConnectStack(Stack):
             runtime=_lambda.Runtime.PYTHON_3_12,
             handler="handlers.api.handler",
             code=lambda_code,
+            layers=[deps_layer],
             timeout=Duration.seconds(25),
             memory_size=512,
             environment=common_env,
@@ -135,6 +144,7 @@ class PeyConnectStack(Stack):
             runtime=_lambda.Runtime.PYTHON_3_12,
             handler="handlers.webhook.handler",
             code=lambda_code,
+            layers=[deps_layer],
             timeout=Duration.seconds(15),
             memory_size=512,
             environment=common_env,
@@ -149,6 +159,7 @@ class PeyConnectStack(Stack):
             runtime=_lambda.Runtime.PYTHON_3_12,
             handler="handlers.worker.handler",
             code=lambda_code,
+            layers=[deps_layer],
             timeout=Duration.seconds(60),
             memory_size=512,
             environment=common_env,
@@ -170,6 +181,7 @@ class PeyConnectStack(Stack):
             runtime=_lambda.Runtime.PYTHON_3_12,
             handler="handlers.outbox.handler",
             code=lambda_code,
+            layers=[deps_layer],
             timeout=Duration.seconds(30),
             memory_size=256,
             environment=common_env,
@@ -212,7 +224,7 @@ class PeyConnectStack(Stack):
                     apigwv2.CorsHttpMethod.POST,
                     apigwv2.CorsHttpMethod.OPTIONS,
                 ],
-                allow_origins=["https://admin.shopify.com", "http://localhost:5173"],
+                allow_origins=["*"],
                 max_age=Duration.hours(1),
             ),
         )
@@ -308,6 +320,7 @@ class PeyConnectStack(Stack):
         CfnOutput(self, "HttpApiUrl", value=http_api.api_endpoint)
         CfnOutput(self, "FrontendUrl", value=f"https://{distribution.distribution_domain_name}")
         CfnOutput(self, "FrontendBucketName", value=frontend_bucket.bucket_name)
+        CfnOutput(self, "FrontendDistributionId", value=distribution.distribution_id)
         CfnOutput(self, "TableName", value=table.table_name)
         CfnOutput(self, "ReconciliationQueueUrl", value=reconciliation_queue.queue_url)
         CfnOutput(self, "ReconciliationDLQName", value=reconciliation_dlq.queue_name)

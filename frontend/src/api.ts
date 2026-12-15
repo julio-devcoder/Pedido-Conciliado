@@ -103,10 +103,28 @@ export interface PublicPayDto {
 }
 
 function getSessionToken(): string {
-  // In Shopify Admin embedded context, App Bridge provides the JWT session token.
-  // In standalone demo mode, fall back to explicit demo token.
+  // 1. Shopify Admin App Bridge JWT if embedded
   const win = window as unknown as { __SHOPIFY_SESSION_TOKEN__?: string };
-  return win.__SHOPIFY_SESSION_TOKEN__ || "demo-session-token";
+  if (win.__SHOPIFY_SESSION_TOKEN__) {
+    return win.__SHOPIFY_SESSION_TOKEN__;
+  }
+  // 2. Standalone admin token passed via ?adminToken=... (stored in sessionStorage, stripped from URL)
+  const params = new URLSearchParams(window.location.search);
+  const urlToken = params.get("adminToken");
+  if (urlToken) {
+    window.sessionStorage.setItem("pey_connect_admin_token", urlToken);
+    params.delete("adminToken");
+    const cleanSearch = params.toString();
+    const cleanUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ""}${window.location.hash}`;
+    window.history.replaceState({}, "", cleanUrl);
+    return urlToken;
+  }
+  const stored = window.sessionStorage.getItem("pey_connect_admin_token");
+  if (stored) {
+    return stored;
+  }
+  // 3. Fallback to explicit demo token when backend is in DEMO_MODE
+  return "demo-session-token";
 }
 
 async function request<T>(path: string, init?: RequestInit, auth = true): Promise<T> {

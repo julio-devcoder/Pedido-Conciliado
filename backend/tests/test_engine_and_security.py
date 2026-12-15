@@ -563,3 +563,62 @@ def test_intent_reuse_unknown_event_and_base64_webhook(env: AppRuntime):
     )
     assert resp["statusCode"] == 200
     assert json.loads(resp["body"])["ignored"] is True
+
+
+def test_shopify_orders_create_webhook_auto_creates_intent(env: AppRuntime):
+    # Eligible manual order -> auto-creates QR CoDi intent + public pay link
+    eligible_body = json.dumps({"admin_graphql_api_id": "gid://shopify/Order/1001"}).encode("utf-8")
+    eligible_hmac = base64.b64encode(
+        hmac.new(SHOPIFY_CLIENT_SECRET.encode("utf-8"), eligible_body, hashlib.sha256).digest()
+    ).decode("utf-8")
+
+    resp = handle_webhook_request(
+        {
+            "rawPath": "/webhooks/shopify",
+            "headers": {
+                "x-shopify-topic": "orders/create",
+                "x-shopify-shop-domain": SHOP_A,
+                "x-shopify-hmac-sha256": eligible_hmac,
+            },
+            "body": eligible_body.decode("utf-8"),
+        },
+        env,
+    )
+    assert resp["statusCode"] == 200
+    data = json.loads(resp["body"])
+    assert data["handled"] is True
+    assert data["intentId"]
+    assert data["codiQrId"]
+    assert data["payPath"].startswith("/pay/")
+
+    # Non-eligible card order -> cleanly skipped with 200 so Shopify does not retry
+    env.shopify.add_order(
+        _make_order(
+            SHOP_A,
+            order_gid="gid://shopify/Order/1002",
+            order_name="#1002",
+            gateways=["Shopify Payments"],
+            pending_auth=True,
+            can_mark=False,
+        )
+    )
+    card_body = json.dumps({"id": 1002}).encode("utf-8")
+    card_hmac = base64.b64encode(
+        hmac.new(SHOPIFY_CLIENT_SECRET.encode("utf-8"), card_body, hashlib.sha256).digest()
+    ).decode("utf-8")
+
+    resp2 = handle_webhook_request(
+        {
+            "rawPath": "/webhooks/shopify",
+            "headers": {
+                "x-shopify-topic": "orders/create",
+                "x-shopify-shop-domain": SHOP_A,
+                "x-shopify-hmac-sha256": card_hmac,
+            },
+            "body": card_body.decode("utf-8"),
+        },
+        env,
+    )
+    assert resp2["statusCode"] == 200
+    data2 = json.loads(resp2["body"])
+    assert data2["skipped"] == "PENDING_AUTHORIZATION"

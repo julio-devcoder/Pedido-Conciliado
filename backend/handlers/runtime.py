@@ -33,6 +33,10 @@ class AppRuntime:
     shopify_client_secret: str
     pey_webhook_secret: str
     demo_mode: bool
+    active_shop_domain: str = DEMO_SHOP_DOMAIN
+    admin_access_token: str = ""
+    live_pey_enabled: bool = False
+    live_shopify_enabled: bool = False
 
 
 _CACHED_RUNTIME: AppRuntime | None = None
@@ -158,13 +162,31 @@ def get_runtime(force_reset: bool = False) -> AppRuntime:
     shopify_client_id = shopify_secrets.get("clientId") or os.environ.get("SHOPIFY_CLIENT_ID", "demo-client-id")
     shopify_client_secret = shopify_secrets.get("clientSecret") or os.environ.get("SHOPIFY_CLIENT_SECRET", "demo-client-secret")
     shopify_access_token = shopify_secrets.get("offlineAccessToken") or os.environ.get("SHOPIFY_ACCESS_TOKEN", "")
+    configured_shop_domain = (
+        shopify_secrets.get("shopDomain") or os.environ.get("SHOPIFY_SHOP_DOMAIN", "")
+    ).strip().lower()
+    admin_access_token = shopify_secrets.get("adminAccessToken") or os.environ.get("ADMIN_ACCESS_TOKEN", "")
+    allowed_methods_raw = shopify_secrets.get("allowedManualMethods") or os.environ.get(
+        "SHOPIFY_ALLOWED_MANUAL_METHODS", "Transferencia bancaria,CoDi,Bank Deposit,Cash on Delivery (COD)"
+    )
+    allowed_methods = (
+        list(allowed_methods_raw)
+        if isinstance(allowed_methods_raw, list)
+        else [m.strip() for m in str(allowed_methods_raw).split(",") if m.strip()]
+    )
+
     pey_api_key = pey_secrets.get("apiKey") or os.environ.get("PEY_API_KEY", "")
+    pey_api_key_id = pey_secrets.get("apiKeyId") or os.environ.get("PEY_API_KEY_ID", "")
+    pey_bank_account_id = pey_secrets.get("bankAccountId") or os.environ.get("PEY_BANK_ACCOUNT_ID", "")
     pey_webhook_secret = pey_secrets.get("webhookSecret") or os.environ.get("PEY_WEBHOOK_SECRET", DEMO_WEBHOOK_SECRET)
 
     repo: Repository = DynamoDBRepository(table_name) if table_name else InMemoryRepository()
     queue: QueuePublisher = SqsQueuePublisher(queue_url) if queue_url else InMemoryQueuePublisher()
 
-    if pey_api_key:
+    live_pey = bool(pey_api_key)
+    live_shopify = bool(shopify_access_token and configured_shop_domain)
+
+    if live_pey:
         pey: PeyClient = LivePeyClient(
             api_key=pey_api_key,
             base_url=os.environ.get("PEY_API_BASE_URL", "https://api.pey.mx"),
@@ -172,15 +194,34 @@ def get_runtime(force_reset: bool = False) -> AppRuntime:
     else:
         pey = MockPeyClient()
 
-    if shopify_access_token:
+    if live_shopify:
         shopify: ShopifyClient = LiveShopifyClient(
             access_token=shopify_access_token,
             api_version=os.environ.get("SHOPIFY_API_VERSION", "2026-10"),
         )
+        active_shop = configured_shop_domain
+        demo_mode = False
+        # Ensure live shop config exists in DynamoDB (idempotent bootstrap)
+        existing_cfg = repo.get_shop_config(active_shop)
+        if not existing_cfg or existing_cfg.pey_api_key_id != pey_api_key_id:
+            repo.put_shop_config(
+                ShopConfig(
+                    shop_domain=active_shop,
+                    installed=True,
+                    pey_api_key_id=pey_api_key_id,
+                    pey_bank_account_id=pey_bank_account_id,
+                    allowed_manual_methods=allowed_methods,
+                    public_pay_enabled=os.environ.get("PUBLIC_PAY_ENABLED", "true").lower() == "true",
+                    demo_mode=False,
+                    reference_fee_bps=360,
+                    shopify_api_version=os.environ.get("SHOPIFY_API_VERSION", "2026-10"),
+                )
+            )
     else:
         mock_shopify = MockShopifyClient()
         seed_demo_shop(repo, mock_shopify)
         shopify = mock_shopify
+        active_shop = DEMO_SHOP_DOMAIN
 
     engine = PeyConnectEngine(repo=repo, shopify=shopify, pey=pey, queue=queue)
     _CACHED_RUNTIME = AppRuntime(
@@ -193,5 +234,9 @@ def get_runtime(force_reset: bool = False) -> AppRuntime:
         shopify_client_secret=shopify_client_secret,
         pey_webhook_secret=pey_webhook_secret,
         demo_mode=demo_mode,
+        active_shop_domain=active_shop,
+        admin_access_token=admin_access_token,
+        live_pey_enabled=live_pey,
+        live_shopify_enabled=live_shopify,
     )
     return _CACHED_RUNTIME

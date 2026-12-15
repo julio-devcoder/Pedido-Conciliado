@@ -1,0 +1,13 @@
+{
+  "PeyConnect-dev": {
+    "TableName": "pey-connect-dev",
+    "ReconciliationDLQName": "pey-connect-reconciliation-dlq-dev",
+    "ReconciliationQueueUrl": "https://sqs.us-east-2.amazonaws.com/998106020802/pey-connect-reconciliation-dev",
+    "FrontendBucketName": "peyconnect-dev-frontendbucketefe2e19c-f1pr7nbsw8wn",
+    "FrontendDistributionId": "E2EGQT63PQG0S3",
+    "PeySecretArn": "arn:aws:secretsmanager:us-east-2:998106020802:secret:pey-connect/dev/pey-2TGXVY",
+    "ShopifySecretArn": "arn:aws:secretsmanager:us-east-2:998106020802:secret:pey-connect/dev/shopify-7krnuU",
+    "FrontendUrl": "https://d5hqpo34lt85t.cloudfront.net",
+    "HttpApiUrl": "https://hxeqr3wqwg.execute-api.us-east-2.amazonaws.com"
+  }
+}

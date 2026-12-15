@@ -775,6 +775,45 @@ class PeyConnectEngine:
             self._audit(shop_domain, "APP_UNINSTALLED", "App desinstalada; acceso revocado.", {})
             return {"handled": True, "topic": topic}
 
+        if topic == "orders/create":
+            import json as _json
+
+            payload = _json.loads(raw_body.decode("utf-8"))
+            order_id = payload.get("admin_graphql_api_id") or (
+                f"gid://shopify/Order/{payload['id']}" if payload.get("id") else ""
+            )
+            if not order_id:
+                return {"handled": True, "topic": topic, "skipped": "MISSING_ORDER_ID"}
+            try:
+                intent = self.create_or_reuse_intent(
+                    shop_domain=shop_domain,
+                    order_gid=str(order_id),
+                    channel=IntentChannel.COMMERCE,
+                    idempotency_key=f"wh-order-create-{order_id}",
+                )
+                share = None
+                cfg = self.repo.get_shop_config(shop_domain)
+                if cfg and cfg.public_pay_enabled:
+                    share = self.create_public_share_link(
+                        shop_domain, intent.intent_id, channel=IntentChannel.COMMERCE
+                    )
+                return {
+                    "handled": True,
+                    "topic": topic,
+                    "intentId": intent.intent_id,
+                    "codiQrId": intent.codi_qr_id,
+                    "payPath": share["path"] if share else None,
+                }
+            except DomainError as exc:
+                # Non-eligible order (e.g. card payment) — audit cleanly and return 200 so Shopify doesn't retry
+                self._audit(
+                    shop_domain,
+                    "ORDER_CREATE_SKIPPED",
+                    f"Pedido {order_id} omitido en orders/create: {exc.code}",
+                    {"orderGid": str(order_id), "reason": exc.message},
+                )
+                return {"handled": True, "topic": topic, "skipped": exc.code}
+
         self._audit(shop_domain, "SHOPIFY_WEBHOOK", f"Webhook Shopify recibido: {topic}", {})
         return {"handled": True, "topic": topic}
 
